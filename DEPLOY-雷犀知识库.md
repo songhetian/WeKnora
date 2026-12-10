@@ -178,17 +178,30 @@ client_max_body_size 120m;
 
 如果 1Panel 生成的配置把 `proxy_pass` 写成带 `/` 的形式，注意保持路径原样转发，**不要** rewrite 掉 `/api`、`/files`、`/r/` 这些前缀。
 
-### 3. 首次访问
-浏览器打开你的域名 → 进入注册页。
-- 如果 `.env` 里 `WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL` 填了你的邮箱，用该邮箱注册后自动成为系统管理员。
-- 注册后：先建「空间」（= 部门），再在空间里建知识库，上传一个测试文件验证 OSS 落盘。
+### 3. 首次访问与超级管理员账号（重要）
+
+WeKnora **没有内置默认账号密码**（没有 admin/admin 这种预设）。它的机制是：
+- `.env` 里的 `WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL` 指定一个邮箱；
+- **用这个邮箱第一个注册的用户，自动成为超级管理员**（`is_system_admin=true`），拥有全部权限。
+
+**部署时必做**：把 `.env` 里的 `WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL` 设为你自己的邮箱（例如 `admin@你的域名.com`），
+`docker compose up -d` 启动后，打开域名进入注册页，用**同一个邮箱**注册，即成为超级管理员。
+
+> 谁先注册谁就是超管——所以第一次注册务必用你指定的邮箱，且注册完建议立即改强密码。
+> 如果注册时忘了设该变量，超管就没建成：把变量填好后 `docker compose up -d --force-recreate app`，再注册即可。
+
+注册后：先建「空间」（= 部门），再在空间里建知识库，上传一个测试文件验证 OSS 落盘。
+
+> 本机演示已预建一个超级管理员账号（仅本机，未写入本仓库）；服务器上请按上面的步骤用你自己的邮箱和密码创建。
 
 ---
 
 ## 五、关于改名"雷犀知识库"（已完成，无需额外操作）
 
 本仓库的源码**已经改好名**，改动已提交在 git 里：
-- `frontend/index.html`：浏览器标签 + meta 描述 → 雷犀知识库
+- `frontend/index.html`：浏览器标签 + meta 描述 → 雷犀知识库；注入脚本全局替换界面残留的 WeKnora 文案
+- `frontend/src/assets/img/weknora.png`：Logo 换成"雷犀知识库"中文字样
+- `frontend/src/views/auth/Login.vue`：移除右上角「官网 / GitHub / 语言」外链按钮，左上 Logo 去掉 GitHub 跳转
 - `frontend/src/i18n/locales/zh-CN/*.ts`：中文界面文案里的品牌词已替换
 - 保留了 `rename-to-leixi.sh` 作为备份脚本（万一官方源码覆盖后可重跑）
 

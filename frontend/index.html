@@ -13,6 +13,16 @@
     <meta name="description" content="雷犀知识库是一款基于大语言模型的文档理解与语义检索平台，专为结构复杂、内容异构的文档场景而打造。"/>
     <link rel="shortcut icon" type="image/png" href="./public/favicon.ico"/>
     <link rel="apple-touch-icon" sizes="120x120" type="image/png" href="./public/favicon.ico"/>
+<!-- ===== 雷犀知识库品牌定制 ===== -->
+<style>.header-links{display:none!important;}</style>
+<script>
+(function(){
+  function repl(n){if(n.nodeType===3){if(n.nodeValue&&n.nodeValue.indexOf('WeKnora')>=0)n.nodeValue=n.nodeValue.replace(/WeKnora/g,'雷犀知识库');}else if(n.nodeType===1){for(var i=0;i<n.childNodes.length;i++)repl(n.childNodes[i]);}}
+  var o=new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var m=ms[i];if(m.type==='characterData')repl(m.target);for(var j=0;j<m.addedNodes.length;j++)repl(m.addedNodes[j]);}});
+  o.observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  document.addEventListener('DOMContentLoaded',function(){repl(document.body);});
+})();
+</script>
 </head>
 <body>
 <script>
