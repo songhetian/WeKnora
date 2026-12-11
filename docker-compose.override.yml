@@ -8,6 +8,11 @@ services:
   app:
     ports: !reset []
 
+  # 数据库：映射 5432 供本机 Navicat 操作，仅绑定 127.0.0.1 不暴露局域网/公网
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
   # 以下服务按需启用；默认不映射宿主机端口，保持端口干净
   # 如果将来需要 MCP Server，再单独放开 MCP_PORT（默认 8082）
   # mcp:
