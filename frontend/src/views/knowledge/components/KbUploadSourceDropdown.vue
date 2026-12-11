@@ -8,14 +8,6 @@
       :accept="acceptFileTypes || undefined"
       @change="(e) => handleFilesChange(e, false)"
     />
-    <input
-      ref="folderInputRef"
-      type="file"
-      class="hidden-file-input"
-      webkitdirectory
-      multiple
-      @change="(e) => handleFilesChange(e, true)"
-    />
 
     <t-tooltip :content="tooltipText" placement="top">
       <t-dropdown
@@ -40,6 +32,13 @@
         </t-button>
       </t-dropdown>
     </t-tooltip>
+
+    <UploadFolderDialog
+      v-model:visible="folderDialogVisible"
+      :accept-file-types="acceptFileTypes"
+      :supported-file-types="supportedFileTypes"
+      @files="handleFolderFiles"
+    />
 
     <t-dialog
       v-model:visible="urlDialogVisible"
@@ -71,6 +70,7 @@ import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, FileAddIcon, UploadIcon, FolderAddIcon, LinkIcon, EditIcon } from 'tdesign-icons-vue-next'
 import { filterUploadFiles } from '../utils/uploadSources'
+import UploadFolderDialog from './UploadFolderDialog.vue'
 
 const props = withDefaults(defineProps<{
   acceptFileTypes?: string
@@ -102,7 +102,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
-const folderInputRef = ref<HTMLInputElement | null>(null)
+const folderDialogVisible = ref(false)
 const urlDialogVisible = ref(false)
 const urlInputValue = ref('')
 
@@ -150,7 +150,7 @@ const handleActionSelect = (data: { value: string }) => {
       fileInputRef.value?.click()
       break
     case 'uploadFolder':
-      folderInputRef.value?.click()
+      folderDialogVisible.value = true
       break
     case 'importURL':
       urlInputValue.value = ''
@@ -199,6 +199,11 @@ const handleFilesChange = (event: Event, fromFolder: boolean) => {
 
   emit('files', result.validFiles)
   input.value = ''
+}
+
+const handleFolderFiles = (files: File[]) => {
+  if (!files.length) return
+  emit('files', files)
 }
 
 const handleUrlDialogConfirm = () => {

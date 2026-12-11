@@ -8,6 +8,17 @@
   &:deep(thead th) {
     font-weight: 600;
     font-size: var(--app-text-md);
+    // 表头与单元格走同一条基线。表头永远单行、单元格可能双行，
+    // 只给 td 设 vertical-align 会让表头贴顶、内容居中，看起来像错行。
+    vertical-align: middle;
+    height: 44px;
+    white-space: nowrap;
+  }
+
+  &:deep(.t-table td) {
+    vertical-align: middle;
+    // 时间、数量这类短字段用等宽数字，纵向扫读时冒号与位数能对齐。
+    font-variant-numeric: tabular-nums;
   }
 
   &:deep(.t-table td),

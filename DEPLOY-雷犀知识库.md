@@ -194,6 +194,26 @@ WeKnora **没有内置默认账号密码**（没有 admin/admin 这种预设）�
 
 > 本机演示已预建一个超级管理员账号（仅本机，未写入本仓库）；服务器上请按上面的步骤用你自己的邮箱和密码创建。
 
+### 4. 用用户名登录（已定制）
+
+官方 WeKnora **只支持邮箱登录**（后端按邮箱查询）。本仓库已定制为可用用户名登录：
+- 登录页输入框显示「用户名」，输入 `admin` 即可（不必写完整邮箱）；
+- 提交时前端自动补全 `@leixi.com` 域名再交给后端。
+
+> 定制点在 `frontend/src/views/auth/Login.vue`（登录表单 label、校验规则、handleLogin 补全逻辑）。
+> 如果你的企业邮箱域名不是 `leixi.com`，把该文件里两处 `@leixi.com` 改成你的域名再重建前端。
+> 注册时仍需填完整邮箱（这是后端要求，无法绕过）。
+
+### 5. 存储配额（已设为 100GB）
+
+每个「空间」有独立存储配额，官方默认 10GB。**本机演示已设为 100GB；服务器部署请按下面设置**（配额是运行时数据，不在代码仓库里）：
+- 新建空间：在你单独上传的 `.env` 里加 `WEKNORA_TENANT_DEFAULT_STORAGE_QUOTA_GB=100`（或用 MB 版 `..._MB`，优先级更高）；
+- 已有空间：可用超管调用 `POST /api/v1/system/admin/tenants/apply-default-storage-quota` 批量应用，
+  或直接改数据库 `UPDATE tenants SET storage_quota=107374182400;`（107374182400 = 100GB 字节数）。
+- 改完 `.env` 需 `docker compose up -d --force-recreate app` 让环境变量生效。
+
+> 这里的配额是 WeKnora 的逻辑上限，文件本体存在阿里云 OSS，实际容量以 OSS 为准。
+
 ---
 
 ## 五、关于改名"雷犀知识库"（已完成，无需额外操作）

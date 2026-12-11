@@ -31,7 +31,7 @@
     <div class="cmdk-item__actions">
       <slot name="actions" />
       <span v-if="shortcut" class="cmdk-item__shortcut">
-        <kbd>⌘</kbd><kbd>{{ shortcut }}</kbd>
+        <kbd>{{ modKeyLabel }}</kbd><kbd>{{ shortcut }}</kbd>
       </span>
     </div>
   </button>
@@ -62,6 +62,11 @@ const emit = defineEmits<{
   (e: 'primary'): void
   (e: 'hover', index: number): void
 }>()
+
+// 快捷键提示按平台显示：Mac 用 ⌘，Windows / Linux 用 Ctrl
+const modKeyLabel = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform || '')
+  ? '⌘'
+  : 'Ctrl'
 
 const onHover = (e: MouseEvent) => {
   const idx = Number((e.currentTarget as HTMLElement).dataset.cmdkIndex)

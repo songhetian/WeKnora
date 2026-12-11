@@ -1,7 +1,7 @@
 <template>
   <section class="user-management" :aria-label="t('system.globalSettings.userList.rowLabel')">
     <Teleport to="#system-users-actions">
-      <div v-show="active">
+      <div v-show="active" class="user-management__primary">
         <CreateUserDialog v-model:visible="createVisible" :active="active" @created="onUserCreated" @announced="announce">
           <t-button variant="text" size="small" class="user-management__create"
             :disabled="loading || busyId !== null || resetVisibleId !== null">
@@ -9,6 +9,16 @@
             {{ t('system.globalSettings.createUser.action') }}
           </t-button>
         </CreateUserDialog>
+        <!-- 批量导入复用建号接口逐条创建，前端负责解析表格与并发展开；
+             不依赖任何组织架构概念，导入后就是普通的平台账号。 -->
+        <ImportUsersDialog v-model:visible="importVisible" :active="active"
+          @imported="onUsersImported" @announced="announce">
+          <t-button variant="text" size="small" class="user-management__create"
+            :disabled="loading || busyId !== null || resetVisibleId !== null || createVisible">
+            <template #icon><t-icon name="upload" size="16px" /></template>
+            {{ t('system.globalSettings.importUsers.title') }}
+          </t-button>
+        </ImportUsersDialog>
       </div>
     </Teleport>
     <Teleport to="#system-users-toolbar">
@@ -115,6 +125,7 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { listAllUsers, setUserStatus, promoteUserToSystemAdmin, revokeSystemAdmin, type SystemAdminUser } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import CreateUserDialog from './CreateUserDialog.vue'
+import ImportUsersDialog from './ImportUsersDialog.vue'
 import ResetPasswordDialog from './ResetPasswordDialog.vue'
 
 const SEARCH_DEBOUNCE_MS = 250
@@ -136,13 +147,14 @@ const statusVisibleId = ref<string | null>(null)
 const resetVisibleId = ref<string | null>(null)
 const resetBusy = ref(false)
 const createVisible = ref(false)
+const importVisible = ref(false)
 let requestSeq = 0
 let inFlightQuery: string | null = null
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let unmounted = false
 
 const rowActionBlocked = computed(() => busyId.value !== null || resetVisibleId.value !== null || resetBusy.value)
-const locked = computed(() => busyId.value !== null || resetVisibleId.value !== null || createVisible.value)
+const locked = computed(() => busyId.value !== null || resetVisibleId.value !== null || createVisible.value || importVisible.value)
 const hasPendingSearch = computed(() => search.value.trim() !== appliedQuery.value)
 const roleOptions = computed(() => [
   { value: 'user', label: t('system.globalSettings.userList.roleUser') },
@@ -213,6 +225,9 @@ function refreshUsers() {
   void fetchPage(nextQuery !== appliedQuery.value ? 0 : offset.value, nextQuery)
 }
 function onUserCreated() {
+  void fetchPage(0, search.value.trim())
+}
+function onUsersImported() {
   void fetchPage(0, search.value.trim())
 }
 async function changeStatus(row: SystemAdminUser) {

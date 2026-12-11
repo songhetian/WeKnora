@@ -23,6 +23,78 @@ function quoteText(text: string): string {
   return tableText(text.replace(/<br\s*\/?\s*>/gi, ' '))
 }
 
+// Some chunking pipelines drop leading or interior empty cells when emitting
+// the stored quote, so a stored row can carry fewer `|` delimiters than the
+// rendered grid (e.g. quote `|a|b|` vs rendered `|||a||b|`). Others render
+// in-cell line breaks as spaces the xlsx itself does not contain. Empty
+// cells and whitespace carry no matchable data: fold runs of bare delimiters
+// and strip whitespace on both sides before comparing. Escaped `\|` cell
+// data is untouched — `\|` never forms a run.
+function collapseEmptyCells(text: string): string {
+  return text.replace(/\|{2,}/g, '|')
+}
+
+/** Normalize for matching (fold delimiter runs, strip whitespace, unescape
+ * markdown punctuation) with a prefix→output position map: `map[i]` is where
+ * the first `i` raw code units land in the normalized string, so row
+ * boundaries stay resolvable even though both normalization steps change
+ * lengths. Every raw code unit inside a folded run maps to that run's output
+ * position; stripped whitespace maps to the position right after the
+ * preceding output.
+ *
+ * Unescaping matters because the two sides escape differently: stored quotes
+ * markdown-escape `[`（ `\[自营]`）while rendered cells carry the literal
+ * text. A literal in-cell `|` is `\|` on both sides, so it maps to a NUL
+ * sentinel — distinct from structural delimiters, immune to run folding. */
+
+function matchNormalize(raw: string): { text: string; map: Int32Array } {
+  const map = new Int32Array(raw.length + 1)
+  const out: string[] = []
+  let i = 0
+  let j = 0
+  while (i < raw.length) {
+    const ch = raw[i]!
+    if (/\s/.test(ch)) {
+      map[i + 1] = j
+      i += 1
+    } else if (ch === '\\' && i + 1 < raw.length) {
+      const next = raw[i + 1]!
+      // `\|` → sentinel (literal pipe, both sides agree); other escaped
+      // punctuation → the literal character the rendered cell shows.
+      const literal = next === '|' ? '\x00' : /[!-/:-@[-`{-~]/.test(next) ? next : null
+      if (literal !== null) {
+        out.push(literal)
+        j += 1
+        map[i + 1] = j - 1
+        map[i + 2] = j
+        i += 2
+      } else {
+        out.push(ch)
+        j += 1
+        map[i + 1] = j
+        i += 1
+      }
+    } else if (ch !== '|') {
+      out.push(ch)
+      j += 1
+      map[i + 1] = j
+      i += 1
+    } else {
+      let run = i
+      while (run < raw.length && (raw[run] === '|' || /\s/.test(raw[run]!))) {
+        map[run + 1] = j
+        run += 1
+      }
+      out.push('|')
+      j += 1
+      map[run] = j
+      i = run
+    }
+  }
+  map[raw.length] = j
+  return { text: out.join(''), map }
+}
+
 function rowText(cells: string[]): string {
   return (
     '| ' + cells.map((cell) => cell.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).join(' | ') + ' |'
@@ -38,24 +110,40 @@ function matchTableRows(
   // Explicit line breaks between Markdown rows still carry row identity.
   const lines = quote.split(/(?<=\|)[ \t]*\r?\n(?=[ \t]*\|)/)
   const separator = lines.length > 1 ? '\n' : ''
-  const needle = lines.map(quoteText).join(separator)
-  const offsets = new Map<number, number>()
-  const ends = new Map<number, number>()
-  let text = '',
+  const needle = matchNormalize(lines.map(quoteText).join(separator)).text
+  // Row boundaries are recorded in raw space and mapped once afterwards:
+  // appending a row can butt two bare delimiters together across the seam
+  // (`|A|` + `|C|` → `|A||C|` → `|A|C|`), shifting every later position, so
+  // incremental bookkeeping in normalized space cannot work.
+  const rowStarts: Array<[number, number]> = []
+  const rowEnds: Array<[number, number]> = []
+  let raw = '',
     headerRule = ''
   for (const [index, row] of rows.entries()) {
-    if (index) text += separator
-    offsets.set(text.length, index)
-    text += tableText(rowText(row.cells))
-    ends.set(text.length, index + 1)
+    if (index) raw += separator
+    rowStarts.push([raw.length, index])
+    raw += tableText(rowText(row.cells))
+    rowEnds.push([raw.length, index + 1])
     if (csv && row.number === 1) {
       const delimiter = tableText(rowText(row.cells.map(() => '---')))
-      if (needle.startsWith(text + separator + delimiter)) {
-        headerRule = delimiter
-        text += separator + delimiter
-        ends.set(text.length, index + 1)
+      if (needle.startsWith(matchNormalize(raw + separator + delimiter).text)) {
+        headerRule = matchNormalize(delimiter).text
+        raw += separator + delimiter
+        rowEnds.push([raw.length, index + 1])
       }
     }
+  }
+  const { text, map } = matchNormalize(raw)
+  const offsets = new Map<number, number>()
+  for (const [pos, index] of rowStarts) offsets.set(map[pos]!, index)
+  // Exclusive row end: a row's last `|` may fuse with the next row's first
+  // one, and that fused delimiter belongs to both rows, so it is this row's
+  // own output (map[last] + 1). A stripped trailing whitespace produced
+  // nothing — its map entry already IS the boundary.
+  const ends = new Map<number, number>()
+  for (const [pos, index] of rowEnds) {
+    const last = map[pos - 1]!
+    ends.set(/\s/.test(raw[pos - 1]!) ? last : last + 1, index)
   }
   let found: SpreadsheetSourceRow[] = []
   for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
@@ -74,11 +162,13 @@ function matchTableRows(
     rows.length > 1 &&
     found.some((row) => row.cells.some((cell) => !cell.trim()))
   ) {
-    const original = sourceMarkdown.split(/\r?\n/).map(quoteText)
-    const folded = quoteText(sourceMarkdown)
+    const original = sourceMarkdown
+      .split(/\r?\n/)
+      .map((line) => matchNormalize(quoteText(line)).text)
+    const folded = matchNormalize(quoteText(sourceMarkdown)).text
     const first = folded.indexOf(needle)
     if (first < 0 || folded.indexOf(needle, first + 1) >= 0) return []
-    const expected = found.map((row) => tableText(rowText(row.cells)))
+    const expected = found.map((row) => matchNormalize(tableText(rowText(row.cells))).text)
     if (headerRule && found[0]?.number === 1) expected.splice(1, 0, headerRule)
     if (!('\n' + original.join('\n') + '\n').includes('\n' + expected.join('\n') + '\n')) return []
   }
@@ -155,7 +245,10 @@ export function spreadsheetScopeCovered(
     .join('\n')
   const quotes = verified.map((locator) => (locator.quote || '').trim())
   if (quotes.every((quote) => quote.startsWith('|') && quote.endsWith('|'))) {
-    return quoteText(body) === quoteText(quotes.join(' '))
+    // Stored quotes can carry fewer empty cells and different whitespace than
+    // the source markdown the body text comes from; normalize both alike.
+    const normalize = (value: string) => matchNormalize(quoteText(value)).text
+    return normalize(body) === normalize(quotes.join(' '))
   }
   const text = normalizeForMatch(sourceQuoteText(body))
   return (

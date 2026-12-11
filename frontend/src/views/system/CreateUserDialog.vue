@@ -14,13 +14,15 @@
   region can relay it. Shared popup chrome comes from systemAdminDialog.less.
 -->
 <template>
-  <t-popup :visible="visible && active" trigger="click" placement="left-top" :destroy-on-close="!locked"
-    overlay-class-name="wk-popover wk-popover--form system-admin-action-popup-overlay" @visible-change="onVisibleChange">
-    <span class="system-admin-action-popup-anchor">
-      <slot />
-    </span>
-    <template #content>
-      <div class="system-admin-action-popup-inner" @click.stop>
+  <span class="system-admin-action-popup-anchor" @click="openDialog">
+    <slot />
+  </span>
+  <!-- 居中弹窗：原来的贴边 t-popup 在窄屏/侧栏收起时容易贴到屏幕边缘，
+       表单字段多时操作区会被挤到视口外。改为标准 t-dialog 居中展示。 -->
+  <t-dialog :visible="visible && active" :header="false" :footer="false" width="520px" placement="center"
+    :close-on-esc-keydown="false" :close-on-overlay-click="!locked" :destroy-on-close="!locked"
+    class="system-admin-action-dialog" @close="onDialogClose">
+    <div class="system-admin-action-popup-inner">
         <div class="system-admin-action-popup-title">
           {{ createUserSuccess
             ? t('system.globalSettings.createUser.generated.successTitle')
@@ -102,9 +104,8 @@
             </t-button>
           </div>
         </template>
-      </div>
-    </template>
-  </t-popup>
+    </div>
+  </t-dialog>
 </template>
 
 <script setup lang="ts">
@@ -191,9 +192,16 @@ watch(() => props.visible, async (visible) => {
   formRef.value?.clearValidate?.()
 })
 
-function onVisibleChange(visible: boolean) {
-  if (!visible && locked.value && !dismissing.value) return
-  emit('update:visible', visible)
+function openDialog() {
+  if (props.visible) return
+  emit('update:visible', true)
+}
+
+// t-dialog 的关闭信号（右上角关闭 / 遮罩点击 / Esc）。密码展示未确认前
+// 不允许关闭，语义与原来 t-popup 的 visible-change 拦截保持一致。
+function onDialogClose() {
+  if (locked.value && !dismissing.value) return
+  emit('update:visible', false)
 }
 
 function onWindowEscCapture(e: KeyboardEvent) {

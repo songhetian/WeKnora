@@ -7,7 +7,11 @@
         <p v-if="kbName" class="reference-source__kb" :title="kbName">
           <t-icon name="folder" size="14px" />{{ kbName }}
         </p>
-        <p v-if="statusText" class="reference-source__status" :class="`is-${status}`">{{ statusText }}</p>
+        <p v-if="statusText" class="reference-source__status" :class="`is-${status}`">
+          <!-- 降级说明不是错误：警示色只落在图标上，文字保持中性可读。 -->
+          <t-icon v-if="status === 'missing'" name="error-circle" size="14px" />
+          <span>{{ statusText }}</span>
+        </p>
       </div>
       <div ref="toolbarSlot" class="reference-source__toolbar" />
       <t-button
@@ -427,13 +431,24 @@ watch(
 }
 
 .reference-source__status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 2px 0 0;
   font-size: var(--app-text-sm);
   line-height: 1.4;
   color: var(--td-text-color-placeholder);
 
+  .t-icon {
+    flex-shrink: 0;
+  }
+
   &.is-missing {
-    color: var(--td-warning-color);
+    color: var(--td-text-color-secondary);
+
+    .t-icon {
+      color: var(--td-warning-color);
+    }
   }
 }
 

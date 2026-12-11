@@ -2,6 +2,14 @@ export default {
   upload: {
     uploadDocument: '上传文档',
     uploadFolder: '上传文件夹',
+    folderDialogTitle: '上传文件夹',
+    folderDropTitle: '将文件夹拖到这里',
+    folderDropHint: '自动包含所有子文件夹，并保留原有目录结构',
+    folderDropHintDragOnly: '当前浏览器不支持弹窗选择文件夹，请直接从资源管理器把文件夹拖到这里',
+    folderPickAction: '选择文件夹',
+    folderSummary: '{count} 个文件 · 共 {size}',
+    folderMore: '另有 {count} 个文件未展开显示',
+    folderConfirm: '上传 {count} 个文件',
     onlineEdit: '在线编辑',
     deleteRecord: '删除记录'
   },

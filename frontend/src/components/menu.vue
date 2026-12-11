@@ -3,7 +3,8 @@
         <!-- 展开时：Logo + 搜索/折叠按钮同行 -->
         <div class="logo_row" v-if="!uiStore.sidebarCollapsed">
             <div class="logo_box" @click="router.push('/platform/knowledge-bases')" style="cursor: pointer;">
-                <img class="logo" src="@/assets/img/weknora.png" alt="">
+                <img class="logo logo--light" src="@/assets/img/leixi-logo.png" alt="雷犀知识库">
+                <img class="logo logo--dark" src="@/assets/img/leixi-logo-dark.png" alt="" aria-hidden="true">
                 <sup v-if="isLiteEdition" class="lite-badge">Lite</sup>
             </div>
             <div class="logo_actions">
@@ -351,7 +352,8 @@ const assistantName = computed(() => assistantStore.displayName || t('assistant.
 // the alternatives (userAgentData.platform) aren't universally available yet;
 // this check is good enough for Mac vs. non-Mac.
 const isMacLike = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform || '');
-const cmdModKeyLabel = isMacLike ? '⌘' : 'Ctrl';
+// 拼接时为 `{{ cmdModKeyLabel }}K`：Mac 显示「⌘K」，Windows 显示「Ctrl+K」
+const cmdModKeyLabel = isMacLike ? '⌘' : 'Ctrl+';
 const route = useRoute();
 const router = useRouter();
 const currentpath = ref('');
@@ -1403,8 +1405,12 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
         overflow: hidden;
 
         .logo {
-            width: 108px;
+            width: 116px;
             height: auto;
+        }
+
+        .logo--dark {
+            display: none;
         }
 
         .lite-badge {
@@ -2019,9 +2025,14 @@ const resizeSidebar = (delta: number, keyboard: boolean) => {
 }
 </style>
 <style lang="less">
-// Dark mode: invert dark logo to light
-html[theme-mode="dark"] .aside_box .logo_box .logo {
-    filter: invert(1) hue-rotate(180deg);
+// Dark mode: 直接换用浅色版 logo（深蓝字标在深色底上不可读），
+// 不再用 invert 滤镜，避免金色描边被反相成蓝紫色。
+html[theme-mode="dark"] .aside_box .logo_box .logo--light {
+    display: none;
+}
+
+html[theme-mode="dark"] .aside_box .logo_box .logo--dark {
+    display: block;
 }
 
 // Dark mode: 滚动条在深色背景下需要更亮的颜色才看得见

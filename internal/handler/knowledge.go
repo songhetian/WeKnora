@@ -2159,7 +2159,7 @@ func (h *KnowledgeHandler) PreviewKnowledgeFile(c *gin.Context) {
 		return
 	}
 
-	_, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleViewer)
+	knowledge, effCtx, err := h.resolveKnowledgeAndValidateKBAccess(c, id, types.OrgRoleViewer)
 	if err != nil {
 		c.Error(err)
 		return
@@ -2171,9 +2171,18 @@ func (h *KnowledgeHandler) PreviewKnowledgeFile(c *gin.Context) {
 		c.Error(errors.NewInternalServerError("Failed to retrieve file").WithDetails(err.Error()))
 		return
 	}
-	if err := filetransport.Serve(c.Writer, c.Request, file, filetransport.Options{
-		Filename: filename, CacheControl: "private, no-store",
-	}); err != nil {
+	opts := filetransport.Options{Filename: filename, CacheControl: "private, no-store"}
+	// Declaring the length lets the browser tell a truncated transfer from a
+	// complete one: without it the response is chunked, so a stream that dies
+	// halfway still looks successful and the viewer parses a half file. The
+	// size is the stored original size, verified against the streamed byte
+	// count for every file in this deployment. Manual entries stream a rendered
+	// Markdown body instead of the source file, so their length differs and
+	// they keep the chunked fallback.
+	if knowledge != nil && !knowledge.IsManual() && knowledge.FileSize > 0 {
+		opts.Size = knowledge.FileSize
+	}
+	if err := filetransport.Serve(c.Writer, c.Request, file, opts); err != nil {
 		logger.Errorf(ctx, "Failed to stream preview: %v", err)
 	}
 }

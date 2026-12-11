@@ -2,6 +2,14 @@ export default {
   upload: {
     uploadDocument: 'Upload Document',
     uploadFolder: 'Upload Folder',
+    folderDialogTitle: 'Upload Folder',
+    folderDropTitle: 'Drop a folder here',
+    folderDropHint: 'All subfolders are included and the folder structure is preserved',
+    folderDropHintDragOnly: 'This browser cannot open a folder picker — drag the folder here from your file manager instead',
+    folderPickAction: 'Choose folder',
+    folderSummary: '{count} files · {size} total',
+    folderMore: '{count} more files not listed',
+    folderConfirm: 'Upload {count} files',
     onlineEdit: 'Online Edit',
     deleteRecord: 'Delete Record'
   },

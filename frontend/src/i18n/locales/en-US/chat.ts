@@ -1,4 +1,5 @@
 export default {
+  copyBlock: 'Copy this block',
   localBrowser: {
     pipOpen: 'Pop out preview',
     pipReturn: 'Return to conversation',
@@ -474,7 +475,7 @@ export default {
     referenceSourcePrevious: 'Previous citation location',
     referenceSourceNext: 'Next citation location',
     referenceSourceFoundPage: 'Found on page {page}',
-    referenceSourceNotFound: 'Could not pinpoint the cited passage; the original is open',
+    referenceSourceNotFound: 'Source file is open; the cited passage could not be pinpointed',
     referenceSourceOpenWeb: 'Open the web page at this passage',
     chunkIdLabel: 'Chunk ID:',
     documentIdLabel: 'Document ID:',

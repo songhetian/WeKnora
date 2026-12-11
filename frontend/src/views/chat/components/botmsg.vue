@@ -181,6 +181,7 @@ import {
     collectManualPreferredKbIds,
 } from '@/utils/chatMessageShared';
 import { copyWithToast } from '@/utils/clipboard';
+import { stripCitationTagsForMarkdown } from '@/utils/citationMarkdown';
 import {
     createChatMarkdownRenderer,
     renderChatMarkdown,
@@ -474,6 +475,8 @@ const getActualContent = () => {
 };
 
 // 复制回答内容
+// 回答正文里的 <kb .../>、<web .../> 是渲染用的引用标记，用户复制时不应
+// 看到这些内部 ID，因此先按「导出为 Markdown」的规则剥离再写入剪贴板。
 const handleCopyAnswer = async () => {
     const content = getActualContent();
     if (!content) {
@@ -481,7 +484,8 @@ const handleCopyAnswer = async () => {
         return;
     }
 
-    await copyWithToast(content, 'common.copySuccess', 'common.copyFailed');
+    const { text } = stripCitationTagsForMarkdown(content);
+    await copyWithToast(text || content, 'common.copySuccess', 'common.copyFailed');
 };
 
 // 添加到知识库
@@ -578,6 +582,7 @@ onBeforeUnmount(() => {
         }
     }
 }
+
 
 .rag-answer-stack {
     display: flex;

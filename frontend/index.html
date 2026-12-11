@@ -16,6 +16,52 @@
 <!-- ===== 雷犀知识库品牌定制 ===== -->
 <style>.header-links{display:none!important;}</style>
 <script>
+/* 用户名登录适配：把登录页"邮箱"改为"用户名"，提交时补全 @leixi.com */
+(function(){
+  var applied=false;
+  function patch(){
+    if(applied) return;
+    // 只在登录态的表单处理（注册表单有 confirmPassword，用存在性区分）
+    var pwInputs=document.querySelectorAll('input[type="password"]');
+    var labels=document.querySelectorAll('.t-form__label');
+    var isLogin = !!document.querySelector('.login-layout') && !document.querySelector('input[name="confirmPassword"]');
+    if(!isLogin) return;
+    // 改所有表单项 label 文案：邮箱 -> 用户名（登录页只有邮箱和密码两项）
+    labels.forEach(function(l){
+      if(l.textContent && l.textContent.indexOf('邮箱')>=0){ l.textContent='用户名'; }
+    });
+    // 改 placeholder
+    document.querySelectorAll('input').forEach(function(i){
+      if(i.getAttribute('autocomplete')==='email'){
+        i.setAttribute('placeholder','输入用户名(如 admin)');
+        i.setAttribute('autocomplete','username');
+        // 拦截提交：blur 时补全域名，让 Vue v-model 拿到完整邮箱
+        i.addEventListener('blur',function(){
+          var v=(i.value||'').trim();
+          if(v && v.indexOf('@')<0){
+            i.value=v+'@leixi.com';
+            i.dispatchEvent(new Event('input',{bubbles:true}));
+          }
+        });
+      }
+    });
+    // 提交按钮兜底：点击前补全，避免 blur 未触发
+    var btn=document.querySelector('.submit-button');
+    if(btn && !btn.__leixiBound){
+      btn.__leixiBound=true;
+      btn.addEventListener('mousedown',function(){
+        var i=document.querySelector('input[autocomplete="username"]');
+        if(i){ var v=(i.value||'').trim(); if(v && v.indexOf('@')<0){ i.value=v+'@leixi.com'; i.dispatchEvent(new Event('input',{bubbles:true})); } }
+      },true);
+    }
+    applied=true;
+  }
+  var mo=new MutationObserver(patch);
+  mo.observe(document.body||document.documentElement,{childList:true,subtree:true});
+  patch();
+})();
+</script>
+<script>
 (function(){
   function repl(n){if(n.nodeType===3){if(n.nodeValue&&n.nodeValue.indexOf('WeKnora')>=0)n.nodeValue=n.nodeValue.replace(/WeKnora/g,'雷犀知识库');}else if(n.nodeType===1){for(var i=0;i<n.childNodes.length;i++)repl(n.childNodes[i]);}}
   var o=new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var m=ms[i];if(m.type==='characterData')repl(m.target);for(var j=0;j<m.addedNodes.length;j++)repl(m.addedNodes[j]);}});

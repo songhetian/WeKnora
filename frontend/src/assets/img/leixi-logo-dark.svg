@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 132" width="390" height="132" role="img" aria-label="雷犀知识库">
+  <g fill="#E9EFF6" font-family="'Microsoft YaHei','PingFang SC','Source Han Sans SC',sans-serif">
+    <text x="10" y="74" font-size="54" font-weight="400" letter-spacing="9">雷犀</text>
+    <text x="140" y="74" font-size="27" font-weight="500" letter-spacing="4" opacity="0.95">知识库</text>
+    <path d="M20 118 C98 114 176 109 248 100 C300 94 336 88 360 82
+             C366 80 372 76 378 68 C376 62 374 56 372 50
+             C360 74 340 90 312 98 C240 114 140 122 20 118 Z"/>
+  </g>
+  <defs>
+    <linearGradient id="goldFade" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="150" y2="0">
+      <stop offset="0" stop-color="#E0B14C" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#E0B14C" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#E0B14C" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+  <path stroke="url(#goldFade)" d="M32 115 C104 110 182 104 250 95 C302 88 336 79 358 63 C364 58 367 55 369 52"
+        fill="none" stroke-width="1.9" stroke-linecap="round"/>
+</svg>

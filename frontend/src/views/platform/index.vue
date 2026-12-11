@@ -130,6 +130,11 @@ const isFileDrag = (event: DragEvent): boolean => {
 
 const shouldHandleGlobalFileDrag = (event: DragEvent): boolean => {
     if (!isFileDrag(event)) return false;
+    // 文件夹上传模态框内的拖拽区自己收集文件并走确认流程，
+    // 不能被全局拖拽上传接管（否则会跳过确认直接上传）。
+    if (event.target instanceof Element && event.target.closest('.folder-dialog')) {
+        return false;
+    }
     // Keep the browser from opening dropped files, even outside upload pages.
     event.preventDefault();
     // Settings and its teleported skill drawers own their uploads. This runs

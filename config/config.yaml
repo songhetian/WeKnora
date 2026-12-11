@@ -6,18 +6,28 @@ server:
 # Conversation service configuration
 # NOTE: Prompt content is resolved from prompt_templates/ YAML files via xxx_id fields.
 # Set the _id to the template ID you want; the system will load its content at startup.
+#
+# Token 成本参数（多人重复提问场景的省钱设置）
+# - max_rounds: 每轮都会把最近 N 轮历史重新塞进 prompt，5 轮≈多花一倍输入 token。
+#   内部知识库问答多数是单轮，3 轮足够跟进追问。
+# - embedding_top_k / rerank_top_k: top_k 直接决定进入 prompt 的片段条数。
+#   30 条 × 约 300 token ≈ 9000 token/次；收到 10 条通常是"够用且更准"。
+# - enable_query_expansion: 开启后每次提问会再让大模型生成若干改写查询，
+#   等于每问多一次 LLM 调用（既是钱也是延迟）。单库场景收益很小，关闭。
+# - enable_rewrite: 保留。短问/口语化提问靠它才能检索到，省下的检索失败
+#   比一次改写调用贵得多。建议把改写用的模型换成最便宜的小模型。
 conversation:
-  max_rounds: 5
+  max_rounds: 3
   keyword_threshold: 0.3
-  embedding_top_k: 30
+  embedding_top_k: 20
   vector_threshold: 0.2
   rerank_threshold: 0.3
-  rerank_top_k: 30
+  rerank_top_k: 10
   fallback_strategy: "model"
   fallback_response: "Sorry, I am unable to answer this question."
   fallback_prompt_id: "default_fallback_prompt"  # from prompt_templates/fallback.yaml (mode: "model")
   enable_rewrite: true
-  enable_query_expansion: true
+  enable_query_expansion: false
   enable_rerank: true
   rewrite_prompt_id: "default_rewrite"  # from prompt_templates/rewrite.yaml (content + user fields)
   generate_summary_prompt_id: "default_summary"  # from prompt_templates/generate_summary.yaml

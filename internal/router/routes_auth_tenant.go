@@ -396,3 +396,22 @@ func RegisterSystemAdminRoutes(
 		}
 	}
 }
+
+// RegisterSystemAdminUsageRoutes 挂载 token 用量报表。
+//
+// 单独一个函数而不是并进 RegisterSystemAdminRoutes：那块已经很长，而且
+// 「用量」是纯只读聚合、与账号/设置/审计没有任何共享状态，独立挂载后
+// 要整体下线只需删掉 router.go 里的一行调用。
+func RegisterSystemAdminUsageRoutes(
+	r *gin.RouterGroup,
+	usageHandler *handler.UsageHandler,
+	g *rbacGuards,
+) {
+	if usageHandler == nil {
+		return
+	}
+	adminRoutes := r.Group("/system/admin", g.SystemAdmin())
+	{
+		adminRoutes.GET("/usage", usageHandler.GetUsage)
+	}
+}

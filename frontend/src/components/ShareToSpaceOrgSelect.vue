@@ -4,6 +4,7 @@
     :placeholder="placeholder || $t('organization.share.selectOrgPlaceholder')"
     :loading="loading"
     class="share-org-select"
+    filterable
     :popup-props="orgSelectPopupProps"
     @update:model-value="$emit('update:modelValue', $event)"
     @popup-visible-change="handlePopupVisibleChange"

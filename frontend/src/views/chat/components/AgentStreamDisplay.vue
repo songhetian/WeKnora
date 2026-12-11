@@ -879,6 +879,7 @@ import {
   type CachedMermaidSvgHtml,
 } from '@/utils/chatMessageShared';
 import { copyWithToast } from '@/utils/clipboard';
+import { stripCitationTagsForMarkdown } from '@/utils/citationMarkdown';
 import {
   configureMarkedForChatMarkdown,
   renderChatMarkdown,
@@ -3527,7 +3528,9 @@ const handleCopyAnswer = async (answerEvent: any) => {
     return;
   }
 
-  await copyWithToast(content, 'agentStream.copy.success', 'agentStream.copy.failed');
+  // 渲染用的引用标记（<kb .../>、<web .../>）不带进剪贴板。
+  const { text } = stripCitationTagsForMarkdown(content);
+  await copyWithToast(text || content, 'agentStream.copy.success', 'agentStream.copy.failed');
 };
 
 const handleAddToKnowledge = (answerEvent: any) => {

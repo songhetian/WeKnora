@@ -217,3 +217,47 @@ test('ambiguous empty cells in folded rows require their original physical layou
   assert.deepEqual(matchSpreadsheetSourceRows(loc, changed, false, original), [])
   assert.deepEqual(matchSpreadsheetSourceRows(loc, rows), [])
 })
+
+test('stored quotes missing leading/interior empty cells still match the rendered grid', () => {
+  // 渲染出的网格行首有两个空单元格，后端 quote 生成时把它们丢了：
+  // rendered `|||a||b|` vs stored `|a|b|`。空单元格没有可匹配数据，
+  // 双侧折叠裸分隔符后应仍能锁定行。
+  const grid = [
+    { number: 1, cells: ['', '', '场景一', '', '备注'] },
+    { number: 2, cells: ['', '', '直接开票', '', '模板固定'] },
+  ]
+  const stored = '|场景一||备注|\n|直接开票||模板固定|'
+  const locatorDropped: SourceLocator = {
+    type: 'sheet',
+    sheet: 'Sheet1',
+    mapping: 'exact',
+    partial: true,
+    row_start: 1,
+    row_end: 2,
+    quote: stored,
+  }
+  assert.deepEqual(matchSpreadsheetSourceRows(locatorDropped, grid), grid)
+})
+
+test('scope coverage folds empty cells the same way as row matching', () => {
+  // sourceMarkdown 是渲染侧的完整列（含空单元格），verified quote 是
+  // 丢过空单元格的存储文本；覆盖校验必须双侧折叠后比较。
+  const body = '|||场景一||备注|\n|||直接开票||模板固定|'
+  const stored = '|场景一||备注|\n|直接开票||模板固定|'
+  const locatorFolded: SourceLocator = {
+    type: 'sheet',
+    sheet: 'Sheet1',
+    mapping: 'exact',
+    partial: true,
+    row_start: 1,
+    row_end: 2,
+    quote: stored,
+  }
+  const requestFolded: SourceLocateRequest = {
+    token: 1,
+    locators: [locatorFolded],
+    quotes: [],
+    scope: body,
+  }
+  assert.equal(spreadsheetScopeCovered(requestFolded, [locatorFolded]), true)
+})

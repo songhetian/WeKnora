@@ -97,7 +97,7 @@
 
     <!-- Logo - Top Left -->
     <div class="header-logo" title="雷犀知识库">
-      <img src="@/assets/img/weknora.png" alt="雷犀知识库" class="logo-image" />
+      <img src="@/assets/img/leixi-logo-dark.png" alt="雷犀知识库" class="logo-image" />
     </div>
 
     <!-- Left Showcase Section -->
@@ -159,9 +159,9 @@
           <div class="form-content">
             <t-form ref="formRef" :data="formData" :rules="formRules" @submit="handleLogin" layout="vertical"
               label-align="top">
-              <t-form-item :label="$t('auth.email')" name="email">
-                <t-input v-model="formData.email" :placeholder="$t('auth.emailPlaceholder')" type="text"
-                  autocomplete="email" size="large" :disabled="loading" />
+              <t-form-item label="用户名" name="email">
+                <t-input v-model="formData.email" placeholder="输入用户名(如 admin)" type="text"
+                  autocomplete="username" size="large" :disabled="loading" />
               </t-form-item>
 
               <t-form-item :label="$t('auth.password')" name="password">
@@ -425,8 +425,7 @@ const registerData = reactive<{ [key: string]: any }>({
 // Login form validation rules
 const formRules = computed(() => ({
   email: [
-    { required: true, message: t('auth.emailRequired'), type: 'error' },
-    { email: true, message: t('auth.emailInvalid'), type: 'error' }
+    { required: true, message: '请输入用户名', type: 'error' }
   ],
   password: [
     { required: true, message: t('auth.passwordRequired'), type: 'error' },
@@ -639,8 +638,11 @@ const handleLogin = async () => {
 
     loading.value = true
 
+    // 用户名登录：不带 @ 时自动补全企业邮箱域名
+    const rawAccount = (formData.email || '').trim()
+    const loginEmail = rawAccount.includes('@') ? rawAccount : (rawAccount + '@leixi.com')
     const response = await login({
-      email: formData.email,
+      email: loginEmail,
       password: formData.password,
     })
 
@@ -1162,7 +1164,7 @@ onMounted(async () => {
   cursor: pointer;
 
   .logo-image {
-    width: 120px;
+    width: 156px;
     height: auto;
   }
 }

@@ -4,6 +4,7 @@ import { indexEmbeddedSourceImages } from '@/utils/sourceImage';
 import { ref, shallowRef, watch, onMounted, onUnmounted, onErrorCaptured, nextTick, defineAsyncComponent } from 'vue';
 import { getKnowledgeDetails, listKnowledgeFiles, previewKnowledgeFile } from '@/api/knowledge-base/index';
 import { previewTemporaryAttachment } from '@/api/chat/temporary-attachments';
+import { PREVIEW_RETRY_DELAYS_MS, isRetryablePreviewError } from '@/utils/previewRetry';
 import { downloadArtifact } from '@/api/chat';
 import hljs from 'highlight.js';
 import 'highlight.js/styles/github.css';
@@ -581,6 +582,38 @@ async function fetchPreviewBlob(): Promise<Blob> {
   throw new Error('Missing preview source');
 }
 
+/**
+ * 下载原文，瞬时失败时自动重试。
+ *
+ * 大文件预览要一次拉完整份原文（十几 MB 很常见），链路上任何一环抖动都会
+ * 让响应中途断掉；而 200 头早已发出，浏览器只能报「网络错误」，用户看到
+ * 的就是「这个文件打不开」。这类失败重试一次几乎必好，所以这里把重试放在
+ * 唯一的下载出口，artifact / 附件 / 知识库三条路径一并受益。
+ *
+ * isStale 在每次等待前后都要复查：用户可能已经切到另一条引用，此时继续
+ * 重试只会拖慢新一轮加载。
+ */
+async function fetchPreviewBlobWithRetry(isStale: () => boolean): Promise<Blob> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= PREVIEW_RETRY_DELAYS_MS.length; attempt += 1) {
+    try {
+      return await fetchPreviewBlob();
+    } catch (error) {
+      lastError = error;
+      if (
+        isStale() ||
+        attempt === PREVIEW_RETRY_DELAYS_MS.length ||
+        !isRetryablePreviewError(error)
+      ) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, PREVIEW_RETRY_DELAYS_MS[attempt]));
+      if (isStale()) throw error;
+    }
+  }
+  throw lastError;
+}
+
 function mermaidFallback(source: string) {
   if (!props.active || mermaidSource.value !== source) return;
   previewType.value = 'text';
@@ -604,7 +637,7 @@ async function loadPreview() {
   previewType.value = resolvePreviewKind(ft);
 
   try {
-    const rawBlob = await fetchPreviewBlob();
+    const rawBlob = await fetchPreviewBlobWithRetry(isStaleLoad);
     if (isStaleLoad()) return;
     let kind = resolvePreviewKind(ft);
     if (kind === 'unsupported') {

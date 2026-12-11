@@ -599,7 +599,19 @@ export default {
       dialogTitle: 'Invite Member',
       emailLabel: 'Email',
       emailPlaceholder: 'invitee{\'@\'}example.com',
-      roleLabel: 'Role'
+      roleLabel: 'Role',
+      modeSingle: 'Single invite',
+      modeBulk: 'Pick from directory',
+      bulkHint:
+        'Select colleagues to invite in one go. Existing members are shown greyed out and skipped.',
+      bulkLoading: 'Loading directory…',
+      bulkLoadFailed: 'Failed to load the directory',
+      bulkEmpty: 'No users available to invite',
+      bulkAlreadyMember: 'Already a member',
+      bulkSelected: '{count} selected',
+      bulkSelectAll: 'Select all / Clear',
+      bulkSubmit: 'Invite {count}',
+      bulkResult: 'Bulk invite finished: {ok} succeeded, {fail} failed'
     },
     remove: {
       button: 'Remove',

@@ -40,115 +40,194 @@
             <template #icon><t-icon name="history" /></template>
             {{ $t('tenantMember.audit.tabLabel') }}
           </t-button>
-          <t-popup v-if="canManage" v-model="invitePopupVisible" trigger="click" placement="bottom-end"
-            destroy-on-close overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
-            <t-button theme="default" variant="text" size="small" class="members-list-add-btn"
-              :title="$t('tenantMember.add.button')" :aria-label="$t('tenantMember.add.button')">
-              <template #icon><t-icon name="user-add" /></template>
-              {{ $t('tenantMember.add.button') }}
-            </t-button>
-            <template #content>
-              <div class="member-invite-popup-inner" @click.stop>
-                <div class="member-invite-popup-title">
-                  {{
-                    addDialogStep === 'form'
-                      ? $t('tenantMember.add.dialogTitle')
-                      : $t('tenantInvitation.confirmInviteTitle')
-                  }}
+          <t-button v-if="canManage" theme="default" variant="text" size="small" class="members-list-add-btn"
+            :title="$t('tenantMember.add.button')" :aria-label="$t('tenantMember.add.button')"
+            @click="openInviteDialog">
+            <template #icon><t-icon name="user-add" /></template>
+            {{ $t('tenantMember.add.button') }}
+          </t-button>
+          <!-- 邀请改为居中弹窗：原来贴边的 popover 在字段多、成员多时操作区容易被挤出视口。
+               系统管理员额外获得「从通讯录批量选择」模式（走 /system/admin/users 全量用户列表）。 -->
+          <t-dialog v-if="canManage" :visible="invitePopupVisible" :header="false" :footer="false" width="620px"
+            placement="center" :destroy-on-close="true" class="member-invite-dialog"
+            @close="invitePopupVisible = false">
+            <div class="member-invite-popup-inner">
+              <div class="member-invite-popup-title">
+                {{
+                  addDialogStep === 'form'
+                    ? $t('tenantMember.add.dialogTitle')
+                    : $t('tenantInvitation.confirmInviteTitle')
+                }}
+              </div>
+              <!-- 邀请模式切换走「紧凑 pill segmented」，与 MCP 传输类型 /
+                   MinIO 部署模式同款。原来的 t-radio-group(default-filled) 是直角
+                   实心色块，两个按钮共用一条边、文字贴边，在弹窗里像原生控件。 -->
+              <div v-if="inviteModeSwitchable && addDialogStep === 'form'" class="invite-mode-switch">
+                <div class="source-options" role="radiogroup">
+                  <button
+                    type="button"
+                    role="radio"
+                    :aria-checked="inviteMode === 'single'"
+                    :class="['source-option', { 'is-active': inviteMode === 'single' }]"
+                    @click="inviteMode = 'single'"
+                  >
+                    <t-icon name="user" class="source-option__icon" />
+                    <span class="source-option__label">{{ $t('tenantMember.add.modeSingle') }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    :aria-checked="inviteMode === 'bulk'"
+                    :class="['source-option', { 'is-active': inviteMode === 'bulk' }]"
+                    @click="inviteMode = 'bulk'"
+                  >
+                    <t-icon name="usergroup" class="source-option__icon" />
+                    <span class="source-option__label">{{ $t('tenantMember.add.modeBulk') }}</span>
+                  </button>
                 </div>
-                <t-form v-if="addDialogStep === 'form'" ref="addFormRef" :data="addForm" :rules="addFormRules"
-                  :label-width="80" class="member-invite-form">
-                  <t-form-item :label="$t('tenantMember.add.emailLabel')" name="email">
-                    <t-input v-model="addForm.email" :placeholder="$t('tenantMember.add.emailPlaceholder')"
-                      clearable />
-                  </t-form-item>
-                  <t-form-item :label="$t('tenantMember.add.roleLabel')" name="role">
+              </div>
+              <t-form v-if="addDialogStep === 'form' && inviteMode === 'single'" ref="addFormRef" :data="addForm"
+                :rules="addFormRules" label-align="top" class="member-invite-form">
+                <t-form-item :label="$t('tenantMember.add.emailLabel')" name="email">
+                  <t-input v-model="addForm.email" :placeholder="$t('tenantMember.add.emailPlaceholder')"
+                    clearable />
+                </t-form-item>
+                <t-form-item :label="$t('tenantMember.add.roleLabel')" name="role">
+                  <t-select v-model="addForm.role" :options="roleOptions" :popup-props="roleSelectPopupProps" />
+                </t-form-item>
+              </t-form>
+              <template v-else-if="addDialogStep === 'form' && inviteMode === 'bulk'">
+                <p class="invite-confirm-body">{{ $t('tenantMember.add.bulkHint') }}</p>
+                <div class="invite-directory">
+                  <div v-if="directoryLoading" class="invite-directory-state">
+                    <t-loading size="small" />
+                    <span>{{ $t('tenantMember.add.bulkLoading') }}</span>
+                  </div>
+                  <div v-else-if="directoryError" class="invite-directory-state">
+                    <span>{{ directoryError }}</span>
+                    <t-button size="small" variant="text" @click="loadDirectory">
+                      {{ $t('tenantMember.retry') }}
+                    </t-button>
+                  </div>
+                  <div v-else-if="directoryCandidates.length === 0" class="invite-directory-state">
+                    {{ $t('tenantMember.add.bulkEmpty') }}
+                  </div>
+                  <div v-else class="invite-directory-list">
+                    <label v-for="row in directoryCandidates" :key="row.user.id"
+                      :class="['invite-directory-row', { 'is-disabled': row.isMember }]">
+                      <t-checkbox :checked="selectedEmails.includes(row.user.email)" :disabled="row.isMember"
+                        @change="(checked: boolean) => toggleCandidate(row.user.email, checked)" />
+                      <span class="invite-directory-name">{{ row.user.username }}</span>
+                      <span class="invite-directory-email">{{ row.user.email }}</span>
+                      <span v-if="row.isMember" class="invite-directory-badge">
+                        {{ $t('tenantMember.add.bulkAlreadyMember') }}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+                <div class="invite-directory-toolbar">
+                  <span class="invite-directory-count">
+                    {{ $t('tenantMember.add.bulkSelected', { count: selectedEmails.length }) }}
+                  </span>
+                  <t-button size="small" variant="text" @click="selectAllCandidates">
+                    {{ $t('tenantMember.add.bulkSelectAll') }}
+                  </t-button>
+                </div>
+                <t-form label-align="top" class="member-invite-form invite-bulk-role">
+                  <t-form-item :label="$t('tenantMember.add.roleLabel')">
                     <t-select v-model="addForm.role" :options="roleOptions" :popup-props="roleSelectPopupProps" />
                   </t-form-item>
                 </t-form>
-                <div v-else class="invite-confirm-body">
-                  {{ $t('tenantInvitation.confirmInviteBody', {
-                    email: addConfirmEmail,
-                    role: addConfirmRoleLabel,
-                  }) }}
-                </div>
-                <div class="invite-popup-footer">
-                  <t-button v-if="addDialogStep === 'form'" variant="outline" :disabled="adding"
-                    @click="invitePopupVisible = false">
-                    {{ $t('common.cancel') }}
-                  </t-button>
-                  <t-button v-else variant="outline" :disabled="adding" @click="goBackToForm">
-                    {{ $t('common.back') }}
-                  </t-button>
-                  <t-button theme="primary" :loading="adding" @click="submitAdd">
-                    {{ dialogConfirmLabel }}
-                  </t-button>
-                </div>
+              </template>
+              <div v-else class="invite-confirm-body">
+                {{ $t('tenantInvitation.confirmInviteBody', {
+                  email: addConfirmEmail,
+                  role: addConfirmRoleLabel,
+                }) }}
               </div>
-            </template>
-          </t-popup>
+              <div class="invite-popup-footer">
+                <t-button variant="outline" :disabled="adding || bulkSubmitting" @click="invitePopupVisible = false">
+                  {{ $t('common.cancel') }}
+                </t-button>
+                <t-button v-if="addDialogStep === 'confirm'" variant="outline" :disabled="adding"
+                  @click="goBackToForm">
+                  {{ $t('common.back') }}
+                </t-button>
+                <t-button v-if="addDialogStep === 'form' && inviteMode === 'single'" theme="primary" :loading="adding"
+                  @click="submitAdd">
+                  {{ dialogConfirmLabel }}
+                </t-button>
+                <t-button v-if="addDialogStep === 'confirm'" theme="primary" :loading="adding" @click="submitAdd">
+                  {{ dialogConfirmLabel }}
+                </t-button>
+                <t-button v-if="addDialogStep === 'form' && inviteMode === 'bulk'" theme="primary"
+                  :loading="bulkSubmitting" :disabled="selectedEmails.length === 0" @click="submitBulk">
+                  {{ $t('tenantMember.add.bulkSubmit', { count: selectedEmails.length }) }}
+                </t-button>
+              </div>
+            </div>
+          </t-dialog>
           <!-- Share-link generator. Sits next to the invite-by-email
                popup so the two flows live side-by-side: "I know who"
                (email input) vs "I don't" (one link, group chat). -->
-          <t-popup v-if="canManage" v-model="shareLinkPopupVisible" trigger="click" placement="bottom-end"
-            destroy-on-close overlay-class-name="wk-popover wk-popover--form member-invite-popup-overlay">
-            <t-button theme="default" variant="text" size="small" class="members-list-add-btn"
-              :title="$t('tenantInvitation.shareLink.button')"
-              :aria-label="$t('tenantInvitation.shareLink.button')">
-              <template #icon><t-icon name="link" /></template>
-              {{ $t('tenantInvitation.shareLink.button') }}
-            </t-button>
-            <template #content>
-              <div class="member-invite-popup-inner" @click.stop>
-                <div class="member-invite-popup-title">
-                  {{
-                    shareLinkResult
-                      ? $t('tenantInvitation.shareLink.resultTitle')
-                      : $t('tenantInvitation.shareLink.dialogTitle')
-                  }}
-                </div>
-                <div v-if="!shareLinkResult" class="member-invite-form">
-                  <p class="invite-confirm-body">
-                    {{ $t('tenantInvitation.shareLink.description', { days: INVITATION_TTL_DAYS }) }}
-                  </p>
-                  <t-form :data="shareLinkForm" :label-width="80">
-                    <t-form-item :label="$t('tenantMember.add.roleLabel')" name="role">
-                      <t-select v-model="shareLinkForm.role" :options="roleOptions"
-                        :popup-props="roleSelectPopupProps" />
-                    </t-form-item>
-                  </t-form>
-                </div>
-                <div v-else class="share-link-result">
-                  <p class="invite-confirm-body">
-                    {{ $t('tenantInvitation.shareLink.resultBody') }}
-                  </p>
-                  <div class="share-link-row">
-                    <input class="share-link-row__input"
-                      :value="absoluteInviteURL(shareLinkResult.invite_url || '')"
-                      readonly @click="($event.target as HTMLInputElement).select()" />
-                    <t-button size="small" theme="primary" variant="outline"
-                      @click="copyText(absoluteInviteURL(shareLinkResult.invite_url || ''))">
-                      <template #icon><t-icon name="copy" /></template>
-                      {{ $t('tenantInvitation.copyLink') }}
-                    </t-button>
-                  </div>
-                </div>
-                <div class="invite-popup-footer">
-                  <t-button v-if="!shareLinkResult" variant="outline" :disabled="creatingShareLink"
-                    @click="shareLinkPopupVisible = false">
-                    {{ $t('common.cancel') }}
-                  </t-button>
-                  <t-button v-else variant="outline" @click="shareLinkPopupVisible = false">
-                    {{ $t('common.close') }}
-                  </t-button>
-                  <t-button v-if="!shareLinkResult" theme="primary" :loading="creatingShareLink"
-                    @click="submitShareLink">
-                    {{ $t('tenantInvitation.shareLink.generate') }}
+          <t-button v-if="canManage" theme="default" variant="text" size="small" class="members-list-add-btn"
+            :title="$t('tenantInvitation.shareLink.button')"
+            :aria-label="$t('tenantInvitation.shareLink.button')" @click="shareLinkPopupVisible = true">
+            <template #icon><t-icon name="link" /></template>
+            {{ $t('tenantInvitation.shareLink.button') }}
+          </t-button>
+          <t-dialog v-if="canManage" :visible="shareLinkPopupVisible" :header="false" :footer="false" width="560px"
+            placement="center" :destroy-on-close="true" class="member-invite-dialog"
+            @close="shareLinkPopupVisible = false">
+            <div class="member-invite-popup-inner">
+              <div class="member-invite-popup-title">
+                {{
+                  shareLinkResult
+                    ? $t('tenantInvitation.shareLink.resultTitle')
+                    : $t('tenantInvitation.shareLink.dialogTitle')
+                }}
+              </div>
+              <div v-if="!shareLinkResult" class="member-invite-form">
+                <p class="invite-confirm-body">
+                  {{ $t('tenantInvitation.shareLink.description', { days: INVITATION_TTL_DAYS }) }}
+                </p>
+                <t-form :data="shareLinkForm" label-align="top">
+                  <t-form-item :label="$t('tenantMember.add.roleLabel')" name="role">
+                    <t-select v-model="shareLinkForm.role" :options="roleOptions"
+                      :popup-props="roleSelectPopupProps" />
+                  </t-form-item>
+                </t-form>
+              </div>
+              <div v-else class="share-link-result">
+                <p class="invite-confirm-body">
+                  {{ $t('tenantInvitation.shareLink.resultBody') }}
+                </p>
+                <div class="share-link-row">
+                  <input class="share-link-row__input"
+                    :value="absoluteInviteURL(shareLinkResult.invite_url || '')"
+                    readonly @click="($event.target as HTMLInputElement).select()" />
+                  <t-button size="small" theme="primary" variant="outline"
+                    @click="copyText(absoluteInviteURL(shareLinkResult.invite_url || ''))">
+                    <template #icon><t-icon name="copy" /></template>
+                    {{ $t('tenantInvitation.copyLink') }}
                   </t-button>
                 </div>
               </div>
-            </template>
-          </t-popup>
+              <div class="invite-popup-footer">
+                <t-button v-if="!shareLinkResult" variant="outline" :disabled="creatingShareLink"
+                  @click="shareLinkPopupVisible = false">
+                  {{ $t('common.cancel') }}
+                </t-button>
+                <t-button v-else variant="outline" @click="shareLinkPopupVisible = false">
+                  {{ $t('common.close') }}
+                </t-button>
+                <t-button v-if="!shareLinkResult" theme="primary" :loading="creatingShareLink"
+                  @click="submitShareLink">
+                  {{ $t('tenantInvitation.shareLink.generate') }}
+                </t-button>
+              </div>
+            </div>
+          </t-dialog>
         </div>
       </div>
       <p class="section-description">
@@ -531,6 +610,7 @@ import {
   type TenantInvitation,
 } from '@/api/tenant/invitations'
 import { docsUrl } from '@/utils/docsUrl'
+import { listAllUsers, type SystemAdminUser } from '@/api/system'
 import {
   listAuditLog,
   type AuditLog,
@@ -556,8 +636,17 @@ const members = ref<TenantMember[]>([])
 const loading = ref(false)
 const error = ref('')
 const adding = ref(false)
-/** 邀请流程：锚在列表头「+」按钮旁的弹出层（非居中模态）。 */
+/** 邀请流程：居中弹窗（原为贴边 popover，字段多时容易出视口）。 */
 const invitePopupVisible = ref(false)
+/** 邀请弹窗内的两种模式：单个邮箱邀请 / 从通讯录批量选择。 */
+const inviteMode = ref<'single' | 'bulk'>('single')
+/** 「从通讯录批量选择」依赖 /system/admin/users，仅系统管理员可读全量用户。 */
+const inviteModeSwitchable = computed(() => authStore.isSystemAdmin === true)
+const directoryUsers = ref<SystemAdminUser[]>([])
+const directoryLoading = ref(false)
+const directoryError = ref('')
+const selectedEmails = ref<string[]>([])
+const bulkSubmitting = ref(false)
 // share-link generator state (separate popup next to the email
 // invite). shareLinkResult is non-null after a successful create —
 // the popup then switches into "here's your link, copy it" mode.
@@ -737,10 +826,13 @@ function roleMatrixIcon(role: TenantRole): string {
 }
 
 const columns = computed(() => [
-  { colKey: 'member', title: t('tenantMember.columns.member'), ellipsis: true, minWidth: 230 },
-  { colKey: 'role', title: t('tenantMember.columns.role'), width: 168 },
-  { colKey: 'joined_at', title: t('tenantMember.columns.joinedAt'), width: 154 },
-  { colKey: 'actions', title: t('tenantMember.columns.operations'), width: 88, align: 'left' },
+  // 姓名/邮箱吃掉剩余宽度；其余三列定宽，加起来 448px。
+  // 定宽列宽度按实际渲染内容反推（角色下拉 156 + 单元格左右内边距），
+  // 避免出现“列很宽、内容一小截”的断层感。
+  { colKey: 'member', title: t('tenantMember.columns.member'), ellipsis: true, minWidth: 260 },
+  { colKey: 'role', title: t('tenantMember.columns.role'), width: 176 },
+  { colKey: 'joined_at', title: t('tenantMember.columns.joinedAt'), width: 176 },
+  { colKey: 'actions', title: t('tenantMember.columns.operations'), width: 96, align: 'center' as const },
 ])
 
 function memberPrimary(row: { username?: string; email?: string }) {
@@ -920,13 +1012,13 @@ onBeforeUnmount(() => {
 // ---- Pending invitations ------------------------------------------------
 
 const invitationColumns = computed(() => [
-  { colKey: 'invitee', title: t('tenantInvitation.columns.invitee'), ellipsis: true, minWidth: 160 },
-  { colKey: 'role', title: t('tenantInvitation.columns.role'), width: 110 },
-  { colKey: 'inviter', title: t('tenantInvitation.columns.inviter'), ellipsis: true, minWidth: 140 },
-  { colKey: 'expires_at', title: t('tenantInvitation.columns.expiresAt'), width: 160 },
-  { colKey: 'status', title: t('tenantInvitation.columns.status'), width: 100 },
+  { colKey: 'invitee', title: t('tenantInvitation.columns.invitee'), ellipsis: true, minWidth: 200 },
+  { colKey: 'role', title: t('tenantInvitation.columns.role'), width: 120 },
+  { colKey: 'inviter', title: t('tenantInvitation.columns.inviter'), ellipsis: true, minWidth: 160 },
+  { colKey: 'expires_at', title: t('tenantInvitation.columns.expiresAt'), width: 176 },
+  { colKey: 'status', title: t('tenantInvitation.columns.status'), width: 110 },
   ...(canManage.value
-    ? [{ colKey: 'actions', title: t('tenantInvitation.columns.operations'), width: 120, align: 'left' as const }]
+    ? [{ colKey: 'actions', title: t('tenantInvitation.columns.operations'), width: 112, align: 'center' as const }]
     : []),
 ])
 
@@ -1040,7 +1132,8 @@ async function doRevokeInvitation(row: TenantInvitation) {
 // without eating horizontal budget the diff column needs.
 
 const auditColumns = computed(() => [
-  { colKey: 'created_at', title: t('tenantMember.audit.columns.time'), width: 120 },
+  // 时间列原来 120px，"2026/12/10 11:45" 会被压成两行；给到 150 刚好单行。
+  { colKey: 'created_at', title: t('tenantMember.audit.columns.time'), width: 150 },
   { colKey: 'actor', title: t('tenantMember.audit.columns.actor'), width: 180 },
   { colKey: 'action', title: t('tenantMember.audit.columns.action'), width: 130 },
   {
@@ -1306,7 +1399,98 @@ watch(invitePopupVisible, (open) => {
   addForm.email = ''
   addForm.role = 'contributor'
   addDialogStep.value = 'form'
+  inviteMode.value = 'single'
+  selectedEmails.value = []
+  if (inviteModeSwitchable.value) void loadDirectory()
 })
+
+function openInviteDialog() {
+  invitePopupVisible.value = true
+}
+
+// 通讯录候选：排除当前空间已有成员，避免选到必然 409 的人。
+const memberEmailSet = computed(() => {
+  const set = new Set<string>()
+  for (const m of members.value) {
+    const email = (m.email || '').trim().toLowerCase()
+    if (email) set.add(email)
+  }
+  return set
+})
+
+// 通讯录列表展示「全部在职用户」：已是本空间成员的置灰并标注，
+// 避免先按名字搜、也避免选到必然 409 的人。
+const directoryCandidates = computed(() =>
+  directoryUsers.value
+    .filter((u) => u.is_active !== false)
+    .map((u) => ({
+      user: u,
+      isMember: memberEmailSet.value.has((u.email || '').trim().toLowerCase()),
+    })),
+)
+
+const selectableCandidates = computed(() => directoryCandidates.value.filter((row) => !row.isMember))
+
+async function loadDirectory() {
+  if (directoryLoading.value) return
+  directoryLoading.value = true
+  directoryError.value = ''
+  try {
+    const resp = await listAllUsers({ limit: 200 })
+    directoryUsers.value = resp.users || []
+  } catch (err: any) {
+    directoryError.value = err?.message || t('tenantMember.add.bulkLoadFailed')
+  } finally {
+    directoryLoading.value = false
+  }
+}
+
+function toggleCandidate(email: string, checked: unknown) {
+  const set = new Set(selectedEmails.value)
+  if (Boolean(checked)) set.add(email)
+  else set.delete(email)
+  selectedEmails.value = Array.from(set)
+}
+
+function selectAllCandidates() {
+  if (selectedEmails.value.length >= selectableCandidates.value.length) {
+    selectedEmails.value = []
+    return
+  }
+  selectedEmails.value = selectableCandidates.value.map((row) => row.user.email)
+}
+
+// 批量邀请：后端只有单条创建接口，这里顺序调用并汇总结果。
+// 用顺序而不是并发，避免一次性打满限流，也避免同一邮箱的并发去重竞争。
+async function submitBulk() {
+  if (!selectedEmails.value.length || bulkSubmitting.value) return
+  bulkSubmitting.value = true
+  let ok = 0
+  let fail = 0
+  const role = addForm.role
+  try {
+    for (const email of selectedEmails.value) {
+      try {
+        const resp = await createInvitation(activeTenantId.value, { email, role })
+        if (resp.success) ok += 1
+        else fail += 1
+      } catch {
+        fail += 1
+      }
+    }
+    invitePopupVisible.value = false
+    if (ok > 0) {
+      invitationsPage.value = 1
+      await loadInvitations()
+      // auto-accept 模式下邀请会直接落成成员，名单也要刷新
+      if (authStore.autoAcceptInvitation) await loadMembers()
+    }
+    MessagePlugin.success(t('tenantMember.add.bulkResult', { ok, fail }))
+  } finally {
+    bulkSubmitting.value = false
+    selectedEmails.value = []
+  }
+}
 
 // Share-link popup: re-init on every open so the operator never sees
 // the previous result on a fresh click.
@@ -1756,10 +1940,13 @@ watch(
 }
 
 .member-role-select {
-  width: 128px;
-  flex: 0 0 128px;
+  // 撑满单元格：原来写死 128px，比 176px 的角色列窄一大截，
+  // 视觉上像"控件比列短了一截"。
+  width: 100%;
+  max-width: 152px;
 
   :deep(.t-input) {
+    width: 100%;
     height: 28px;
     min-height: 28px;
     padding: 0 8px;
@@ -1772,6 +1959,8 @@ watch(
     &.t-is-focused { border-color: var(--td-brand-color); }
   }
   :deep(.t-input__prefix) { margin-right: 6px; color: var(--td-text-color-secondary); }
+  // 下拉箭头与文字之间保持稳定间距，避免宽度变化时抖动。
+  :deep(.t-input__suffix) { margin-left: 4px; }
 }
 
 .data-table-shell {
@@ -2040,6 +2229,170 @@ watch(
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+
+/* 邀请模式切换：单个 / 从通讯录批量选择 */
+.invite-mode-switch {
+  margin: 0 0 14px;
+  display: flex;
+}
+
+/* 紧凑 pill segmented：浅色轨道 + 选中项浮起为白色胶囊。
+   轨道用 component 底、胶囊用 container 底 + 极淡投影，靠明度差分层，
+   避免原来实心品牌色块把「选中」做成一块挡不住的绿。 */
+.source-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--td-bg-color-component);
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-md);
+}
+
+.source-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-sm);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-secondary);
+  line-height: 1;
+  transition: all var(--app-motion-fast) ease;
+
+  &:hover:not(.is-active) {
+    color: var(--td-text-color-primary);
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: 1px;
+  }
+
+  &.is-active {
+    background: var(--td-bg-color-container);
+    border-color: var(--td-brand-color);
+    color: var(--td-brand-color);
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+}
+
+.source-option__icon {
+  font-size: var(--app-text-base);
+  flex-shrink: 0;
+}
+
+.source-option__label {
+  white-space: nowrap;
+}
+
+/* 批量邀请：通讯录多选列表 */
+.invite-directory {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-container);
+}
+
+.invite-directory-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 12px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-md);
+}
+
+.invite-directory-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.invite-directory-row {
+  // 勾选框 / 用户名 / 邮箱 / 标记 四列固定节奏。
+  // 原来用 flex，名字长短不同会让邮箱起点每行漂移，扫读时像没对齐；
+  // 改成 grid 后三列的左边缘都落在同一条竖线上。
+  display: grid;
+  grid-template-columns: auto 132px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--td-component-stroke);
+  cursor: pointer;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:hover {
+    background: var(--td-bg-color-container-hover);
+  }
+
+  &.is-disabled {
+    cursor: default;
+    background: transparent;
+
+    &:hover {
+      background: transparent;
+    }
+
+    .invite-directory-name,
+    .invite-directory-email {
+      color: var(--td-text-color-placeholder);
+    }
+  }
+}
+
+.invite-directory-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--td-bg-color-secondarycontainer);
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-xs);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.invite-directory-name {
+  font-size: var(--app-text-base);
+  color: var(--td-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invite-directory-email {
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.invite-directory-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0 4px;
+}
+
+.invite-directory-count {
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
+}
+
+.invite-bulk-role {
+  margin-top: 4px;
 }
 
 /* Share-link result panel — single-row layout: input field stretches,

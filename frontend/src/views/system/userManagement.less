@@ -10,6 +10,9 @@
     gap: 8px;
   }
   &__tools { gap: 4px; }
+  // 头部两个入口（建号 / 批量导入）由各自弹窗组件 teleport 到同一插槽，
+  // 默认块级排布会让两张卡片边框贴死，8px 才读得出是两个独立动作。
+  &__primary { display: flex; align-items: center; gap: 8px; }
   &__create.t-button {
     flex-shrink: 0;
     min-height: 32px;

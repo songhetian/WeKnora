@@ -1,4 +1,5 @@
 export default {
+  copyBlock: '复制本段',
   localBrowser: {
     pipOpen: '弹出悬浮窗',
     pipReturn: '返回对话小窗',
@@ -251,7 +252,7 @@ export default {
     referenceSourcePrevious: '上一处引用',
     referenceSourceNext: '下一处引用',
     referenceSourceFoundPage: '已定位到第 {page} 页',
-    referenceSourceNotFound: '未能精确定位引用内容，已为你打开原文',
+    referenceSourceNotFound: '已打开原文，未能定位到引用的具体位置',
     referenceSourceOpenWeb: '打开原网页并定位',
     chunkIdLabel: '片段ID:',
     documentIdLabel: '文档ID:',

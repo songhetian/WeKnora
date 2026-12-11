@@ -1295,3 +1295,36 @@ export function steerConfigSkill(configId: string, skillId: string, payload: {
 }) {
   return post(`/api/v1/sandbox-configs/${configId}/skills/${skillId}/guidance`, payload)
 }
+
+// ---- Token 用量统计 ----
+//
+// 数据来自 messages.usage（模型返回的真实 usage），按会话归属到空间。
+// 四个窗口固定由后端给出，前端不重复计算区间，避免两边口径漂移。
+export interface UsageBucket {
+  tokens: number
+  prompt_tokens: number
+  completion_tokens: number
+  cached_tokens: number
+  messages: number
+}
+
+export interface TenantUsage extends UsageBucket {
+  tenant_id: number
+  tenant_name: string
+}
+
+export interface UsageReport {
+  summary: {
+    today: UsageBucket
+    last_7_days: UsageBucket
+    last_30_days: UsageBucket
+    total: UsageBucket
+  }
+  spaces: TenantUsage[]
+  window_start: string
+  generated_at: string
+}
+
+export function getUsageReport(): Promise<UsageReport> {
+  return get('/api/v1/system/admin/usage') as unknown as Promise<UsageReport>
+}

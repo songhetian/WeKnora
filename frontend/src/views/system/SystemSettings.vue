@@ -85,7 +85,9 @@
         v-show="activeSettingsSection === 'users'" :active="activeSettingsSection === 'users'"
         @announced="saveAnnouncement = $event" />
 
-      <section id="system-settings-values" v-show="activeSettingsSection !== 'users'" role="tabpanel"
+      <UsagePanel v-show="activeSettingsSection === 'usage'" />
+
+      <section id="system-settings-values" v-show="activeSettingsSection !== 'users' && activeSettingsSection !== 'usage'" role="tabpanel"
         class="settings-section-panel" :aria-labelledby="`system-settings-tab-${activeSettingsSection}`">
         <div class="settings-group">
           <div v-for="item in activeSectionSettings" :key="item.key" class="setting-row">
@@ -251,6 +253,7 @@ import {
   type SystemSettingItem,
 } from '@/api/system'
 import UserManagement from './UserManagement.vue'
+import UsagePanel from './UsagePanel.vue'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { PASSWORD_SPECIAL_CHARS } from '@/utils/passwordPolicy'
 import { isSettingValueDirty, resolveCurrentSetting } from './systemSettingsEdit'
@@ -377,7 +380,7 @@ const savedKey = ref<string | null>(null)
 const saveAnnouncement = ref('')
 let savedKeyTimer: ReturnType<typeof setTimeout> | null = null
 
-type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'security' | 'other'
+type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'security' | 'usage' | 'other'
 
 // Product-oriented order, rather than the registry's alphabetical key order.
 // Unknown/out-of-band rows remain visible in a conditional "Other" tab so the
@@ -419,6 +422,7 @@ const sectionTabs = computed(() => {
   const tabs: { key: SettingsSection; icon: string; label: string }[] = [
     { key: 'access', icon: 'lock-on', label: t('system.globalSettings.sections.access.title') },
     { key: 'users', icon: 'usergroup', label: t('system.globalSettings.userList.rowLabel') },
+    { key: 'usage', icon: 'chart-bar', label: t('system.globalSettings.usage.title') },
     { key: 'tenant', icon: 'folder', label: t('system.globalSettings.sections.tenant.title') },
     { key: 'runtime', icon: 'server', label: t('system.globalSettings.sections.runtime.title') },
     { key: 'security', icon: 'secured', label: t('system.globalSettings.sections.security.title') },
@@ -427,7 +431,7 @@ const sectionTabs = computed(() => {
   return tabs
 })
 
-const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'tenant', 'runtime', 'security', 'other']
+const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'usage', 'tenant', 'runtime', 'security', 'other']
 
 function panelFromQuery(): SettingsSection | null {
   const raw = Array.isArray(route.query.panel) ? route.query.panel[0] : route.query.panel
@@ -477,7 +481,7 @@ watch(hasUnknownSettings, (hasUnknown) => {
 })
 
 const activeSectionSettings = computed(() => {
-  if (activeSettingsSection.value === 'users') return []
+  if (activeSettingsSection.value === 'users' || activeSettingsSection.value === 'usage') return []
   if (activeSettingsSection.value === 'other') return unknownSettings.value
   return SETTINGS_SECTION_KEYS[activeSettingsSection.value]
     .map((key) => settingsByKey.value.get(key))
@@ -486,7 +490,8 @@ const activeSectionSettings = computed(() => {
 
 const activeSectionDescription = computed(() =>
   activeSettingsSection.value === 'users' ? t('system.globalSettings.userList.rowDesc')
-    : t(`system.globalSettings.sections.${activeSettingsSection.value}.description`),
+    : activeSettingsSection.value === 'usage' ? t('system.globalSettings.usage.description')
+      : t(`system.globalSettings.sections.${activeSettingsSection.value}.description`),
 )
 
 

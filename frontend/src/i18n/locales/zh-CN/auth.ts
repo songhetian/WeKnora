@@ -199,7 +199,18 @@ export default {
       dialogTitle: '邀请成员',
       emailLabel: '邮箱',
       emailPlaceholder: 'invitee{\'@\'}example.com',
-      roleLabel: '角色'
+      roleLabel: '角色',
+      modeSingle: '单个邀请',
+      modeBulk: '从通讯录选择',
+      bulkHint: '勾选要邀请的同事，一次性发出邀请。已经是本空间成员的会置灰标注，不会重复邀请。',
+      bulkLoading: '正在加载通讯录…',
+      bulkLoadFailed: '通讯录加载失败',
+      bulkEmpty: '没有可邀请的用户',
+      bulkAlreadyMember: '已是成员',
+      bulkSelected: '已选 {count} 人',
+      bulkSelectAll: '全选 / 取消全选',
+      bulkSubmit: '邀请 {count} 人',
+      bulkResult: '批量邀请完成：成功 {ok} 人，失败 {fail} 人'
     },
     role: {
       owner: '所有者',

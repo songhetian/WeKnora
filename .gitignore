@@ -19,6 +19,7 @@
 # 构建和依赖文件
 node_modules/
 /dist/
+frontend/dist*/
 /build/
 *.log
 
@@ -64,3 +65,6 @@ miniprogram/project.private.config.json
 # Locally built BrowserSkill runtime and extension bundles
 /artifacts/browserskill/
 docker-compose.demo.yml
+
+# 本机演示：前端 index.html 覆盖构建目录（构建产物，不入库）
+.ui-override/
