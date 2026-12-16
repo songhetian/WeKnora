@@ -1,20 +1,53 @@
 # =====================================================================
-# 雷犀知识库 —— Compose 覆盖配置
-# 与官方 docker-compose.yml 同目录放置，docker compose 会自动合并。
-# 作用：让本部署只占用宿主机 3333 一个端口；关掉无需暴露的后端/Jaeger 等端口。
+# 雷犀知识库 —— 单机部署覆盖配置（阿里云 ECS / 1Panel，host 网络模式）
+#
+# 背景：该 ECS 上 Docker bridge 网络内核态异常——容器之间 no route to host，
+#       但宿主机可直连容器 IP。已确认 bridge 无法修复（重建网络、清 iptables、
+#       关 bridge-nf、重启 docker 均无效），故全部服务改用 host 网络，
+#       容器之间通过 127.0.0.1 通信，彻底绕开有问题的网桥。
+#
+# 端口（host 模式直接监听宿主机，不经过 ports 映射）：
+#   3333 前端(nginx)   8080 app   5432 postgres   6379 redis   50051 docreader
+#   1Panel 占用 80，所以前端监听 3333；1Panel 反代后端填 http://127.0.0.1:3333
+#
+# 与官方 docker-compose.yml 同目录，docker compose 会自动合并本文件，
+# 无需额外 -f 参数。从头 clone 后直接 build + up 即生效。
 # =====================================================================
 services:
-  # 后端：保留容器网络内 8080（前端 nginx 靠它反代），取消宿主机 8080 映射
   app:
+    network_mode: host
+    networks: !reset []
+    ports: !reset []
+    # host 模式下 host.docker.internal 的 host-gateway 映射会与网络模式冲突；
+    # 依赖地址已在下方改为 127.0.0.1，无需该映射。
+    extra_hosts: !reset []
+    environment:
+      - DB_HOST=127.0.0.1
+      - REDIS_ADDR=127.0.0.1:6379
+      - DOCREADER_ADDR=127.0.0.1:50051
+      - OLLAMA_BASE_URL=http://127.0.0.1:11434
+
+  postgres:
+    network_mode: host
+    networks: !reset []
+    # host 模式下 postgres 直接监听宿主机 5432，Navicat 连 127.0.0.1:5432 即可
     ports: !reset []
 
-  # 数据库：映射 5432 供本机 Navicat 操作，仅绑定 127.0.0.1 不暴露局域网/公网
-  postgres:
-    ports:
-      - "127.0.0.1:5432:5432"
+  redis:
+    network_mode: host
+    networks: !reset []
 
-  # 以下服务按需启用；默认不映射宿主机端口，保持端口干净
-  # 如果将来需要 MCP Server，再单独放开 MCP_PORT（默认 8082）
-  # mcp:
-  #   ports:
-  #     - "8082:8000"
+  docreader:
+    network_mode: host
+    networks: !reset []
+    expose: !reset []
+
+  frontend:
+    network_mode: host
+    networks: !reset []
+    # host 模式下 ports 映射失效，改由 nginx 的 LISTEN_PORT 直接监听 3333
+    ports: !reset []
+    environment:
+      - APP_HOST=127.0.0.1
+      - APP_PORT=8080
+      - LISTEN_PORT=3333
