@@ -1,3 +1,38 @@
+# =============================================================================
+# 雷犀知识库 —— 单机部署配置（阿里云 ECS / 1Panel / host 网络模式）
+# =============================================================================
+#
+# 【环境背景】
+# 本 ECS 上 Docker bridge 网络内核态异常：容器之间通信报 "no route to host"，
+# 但宿主机可直连容器 IP。已逐项排除：网段冲突、iptables/DOCKER-USER、bridge-nf、
+# rp_filter、conntrack、重建网络、重启 docker —— 均无效。故所有常驻服务改用
+# host 网络，容器间通过 127.0.0.1 通信，彻底绕开有问题的网桥。这是本机唯一
+# 验证可行的方案，不要改回 bridge，否则 app 会因连不上 postgres 反复重启。
+#
+# 【端口（host 模式直接监听宿主机，不经过 ports 映射）】
+#   3333  frontend(nginx)   8080  app   5432  postgres
+#   6379  redis             50051 docreader(仅本机，不对外)
+#   1Panel 已占用 80，所以前端监听 3333；1Panel 反代后端填 http://127.0.0.1:3333
+#   Navicat 连 postgres：127.0.0.1:5432
+#
+# 【从头部署】
+#   git clone <本仓库> && cd WeKnora
+#   # 配置 .env（DB_PASSWORD / REDIS_PASSWORD / OSS / JWT_SECRET 等，勿入库）
+#   docker compose build app docreader frontend
+#   docker compose up -d
+#   docker compose ps            # 五个常驻服务应全部 Up / healthy
+#
+# 【构建注意（4G 内存机器）】
+#   - Go 依赖走国内代理：GOPROXY_ARG 默认 https://goproxy.cn,direct
+#   - 前端 Vite 构建：NODE_MAX_OLD_SPACE_SIZE 默认 2048（4096 会 OOM）
+#   - 若 docreader/前端构建仍被 OOM kill，先加 2G swap
+#
+# 【保留的可选服务】
+# 其余服务（searxng / minio / 各向量库 / langfuse 等）均在 profile 中，默认不
+# 启动，按需用 --profile <名称> 启用。它们依赖 app 容器名做 DNS；host 模式下
+# app 无容器别名，若启用这些服务需自行把其中的 app:8080 改为 127.0.0.1:8080。
+#
+# =============================================================================
 services:
   frontend:
     image: wechatopenai/weknora-ui:${WEKNORA_VERSION:-latest}
@@ -12,26 +47,22 @@ services:
         NPM_REGISTRY: ${NPM_REGISTRY:-}
         NODE_MAX_OLD_SPACE_SIZE: ${NODE_MAX_OLD_SPACE_SIZE:-2048}
     container_name: WeKnora-frontend
-    ports:
-      - "${FRONTEND_PORT:-80}:80"
+    # host 模式：不映射端口，nginx 由 LISTEN_PORT 直接监听宿主机 3333
+    network_mode: host
     environment:
       - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-50}
       - MAX_SKILL_BUNDLE_SIZE_MB=${MAX_SKILL_BUNDLE_SIZE_MB:-256}
       - DEFAULT_LOCALE=${DEFAULT_LOCALE:-}
       - MCP_BASE_URL=${MCP_BASE_URL:-}
-      - APP_HOST=${APP_HOST:-app}
-      # APP_BACKEND_PORT: the port NGINX proxies to (default 8080).
-      # For local deployment this is the App container's listening port, independent of host-mapped APP_PORT.
-      # For remote deployment, set this to the remote App's service port.
-      - APP_PORT=${APP_BACKEND_PORT:-8080}
+      # host 模式下 app 就在本机 8080，走 127.0.0.1
+      - APP_HOST=127.0.0.1
+      - APP_PORT=8080
       - APP_SCHEME=${APP_SCHEME:-http}
-    # NOTE: If using a remote App backend, comment out or remove the depends_on
-    # block below and set APP_HOST/APP_BACKEND_PORT/APP_SCHEME in your .env file.
+      # 1Panel 占用 80，前端改监听 3333；反代后端填 http://127.0.0.1:3333
+      - LISTEN_PORT=3333
     depends_on:
       app:
         condition: service_healthy
-    networks:
-      - WeKnora-network
     restart: unless-stopped
 
   app:
@@ -53,8 +84,8 @@ services:
         - COMMIT_ID_ARG=${COMMIT_ID_ARG:-}
         - BUILD_TIME_ARG=${BUILD_TIME_ARG:-}
     container_name: WeKnora-app
-    ports:
-      - "${APP_PORT:-8080}:8080"
+    # host 模式：app 直接监听宿主机 8080；/health 健康检查仍走本机
+    network_mode: host
     volumes:
       - data-files:/data/files
       - docreader-auth:/run/docreader-auth:ro
@@ -99,6 +130,8 @@ services:
       # LLM 调试日志：true 写 LOG_PATH 同目录 llm_debug.log，或指定路径；留空关闭
       - LLM_DEBUG_LOG=${LLM_DEBUG_LOG:-false}
       # ========== 运行时基础 ==========
+      # host 网络下显式固定为本机，覆盖 .env 里可能存在的 APP_HOST=app（那是 bridge 模式的值）
+      - APP_HOST=127.0.0.1
       # gin mod
       # 可选值: debug(开发模式，有详细日志), release(生产模式，禁用Swagger文档)
       - GIN_MODE=${GIN_MODE:-release}
@@ -154,7 +187,7 @@ services:
       - WEKNORA_AUDIT_RETENTION_DAYS=${WEKNORA_AUDIT_RETENTION_DAYS:-90}
       # 数据库设置
       - DB_DRIVER=${DB_DRIVER:-postgres}
-      - DB_HOST=${DB_HOST:-postgres}
+      - DB_HOST=127.0.0.1
       - DB_PORT=${DB_PORT:-5432}
       - DB_USER=${DB_USER:-}
       - DB_PASSWORD=${DB_PASSWORD:-}
@@ -211,7 +244,7 @@ services:
       - TENCENT_VECTORDB_REPLICA_NUMBER=${TENCENT_VECTORDB_REPLICA_NUMBER:-}
       # Docreader 解析调优
       - DOCREADER_BUNDLED_TOKEN_FILE=/run/docreader-auth/token
-      - DOCREADER_ADDR=${DOCREADER_ADDR:-docreader:50051}
+      - DOCREADER_ADDR=127.0.0.1:50051
       - DOCREADER_TRANSPORT=${DOCREADER_TRANSPORT:-grpc}
       # docreader gRPC TLS / 认证（客户端侧）
       - GRPC_TLS_ENABLED=${GRPC_TLS_ENABLED:-false}
@@ -283,7 +316,7 @@ services:
       - OSS_PATH_PREFIX=${OSS_PATH_PREFIX:-weknora/}
       - OSS_TEMP_BUCKET_NAME=${OSS_TEMP_BUCKET_NAME:-}
       - OSS_TEMP_REGION=${OSS_TEMP_REGION:-}
-      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - OLLAMA_BASE_URL=http://127.0.0.1:11434
       # Ollama 不可用时仅告警不阻断（true 时生效）
       - OLLAMA_OPTIONAL=${OLLAMA_OPTIONAL:-true}
       # 批量 embedding 大小
@@ -296,7 +329,7 @@ services:
       - WEKNORA_LLM_STREAM_RAW_DUMP=${WEKNORA_LLM_STREAM_RAW_DUMP:-}
       - WEKNORA_LLM_STREAM_RAW_DUMP_DIR=${WEKNORA_LLM_STREAM_RAW_DUMP_DIR:-}
       - STREAM_MANAGER_TYPE=${STREAM_MANAGER_TYPE:-}
-      - REDIS_ADDR=${REDIS_ADDR:-redis:6379}
+      - REDIS_ADDR=127.0.0.1:6379
       - REDIS_USERNAME=${REDIS_USERNAME:-}
       - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - REDIS_DB=${REDIS_DB:-}
@@ -422,12 +455,7 @@ services:
         condition: service_healthy
       docreader:
         condition: service_healthy
-    networks:
-      - WeKnora-network
-      - docreader-network
     restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 
   docreader:
     image: wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}
@@ -443,14 +471,13 @@ services:
         - VERSION_ARG=${DOCREADER_VERSION:-unknown}
         - COMMIT_ID_ARG=${DOCREADER_COMMIT_ID:-unknown}
     container_name: WeKnora-docreader
+    # host 模式：gRPC 监听宿主机 50051，app 走 127.0.0.1:50051 访问，不对外暴露
+    network_mode: host
     depends_on:
       docreader-auth-init:
         condition: service_completed_successfully
     volumes:
       - docreader-auth:/run/docreader-auth:ro
-    # Only the app needs this authenticated service. Do not publish its port.
-    expose:
-      - "50051"
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -566,11 +593,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
-    networks:
-      - docreader-network
     restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
 
   # The parser and app only ever mount this credential read-only.
   docreader-auth-init:
@@ -587,14 +610,14 @@ services:
   postgres:
     image: paradedb/paradedb:v0.25.11-pg17
     container_name: WeKnora-postgres
+    # host 模式：监听宿主机 5432，Navicat 连 127.0.0.1:5432
+    network_mode: host
     environment:
       - POSTGRES_USER=${DB_USER}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
       - POSTGRES_DB=${DB_NAME}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-    networks:
-      - WeKnora-network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 10s # 增加时间间隔
@@ -608,10 +631,10 @@ services:
   redis:
     image: redis:7.0-alpine
     container_name: WeKnora-redis
+    # host 模式：监听宿主机 6379，app 走 127.0.0.1:6379
+    network_mode: host
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
     restart: always
-    networks:
-      - WeKnora-network
 
   # One-shot init: copy the read-only template settings.yml into a named volume
   # before searxng starts. Necessary because the searxng entrypoint sed-replaces
