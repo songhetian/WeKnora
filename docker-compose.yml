@@ -429,20 +429,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # Sandbox 镜像：仅用于 build/pull，非常驻。Docker 沙箱默认关闭，需
-  # WEKNORA_SANDBOX_DOCKER_ENABLED=true 并挂载 docker.sock 后，app 才会按会话创建容器。
-  sandbox:
-    image: wechatopenai/weknora-sandbox:${WEKNORA_VERSION:-latest}
-    container_name: WeKnora-sandbox
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.sandbox
-      target: sandbox
-    profiles:
-      - full
-    command: ["true"]
-    restart: "no"
-
   docreader:
     image: wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}
     # start_all.sh supplies these when building from source; direct Compose
@@ -596,24 +582,6 @@ services:
     security_opt: [no-new-privileges:true]
     volumes:
       - docreader-auth:/run/docreader-auth
-
-  # OpenDataLoader hybrid backend (optional). Default --no-ocr (no EasyOCR/libGL).
-  # Local build only — not published to Docker Hub; use --profile odl-hybrid --build.
-  odl-hybrid:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.odl-hybrid
-    image: weknora-odl-hybrid:local
-    container_name: WeKnora-odl-hybrid
-    profiles:
-      - odl-hybrid
-    expose:
-      - "5002"
-    environment:
-      - ODL_HYBRID_EXTRA_ARGS=${ODL_HYBRID_EXTRA_ARGS:---no-ocr}
-    networks:
-      - docreader-network
-    restart: unless-stopped
 
   # 修改的PostgreSQL配置
   postgres:
@@ -1097,32 +1065,6 @@ services:
       - WeKnora-network
     profiles:
       - langfuse
-      - full
-
-  mcp:
-    build:
-      context: ./mcp-server
-    container_name: WeKnora-mcp
-    ports:
-      - "${MCP_PORT:-8082}:8000"
-    environment:
-      - WEKNORA_BASE_URL=http://app:8080/api/v1
-      - WEKNORA_API_KEY=${WEKNORA_API_KEY:-}
-      # HTTP/SSE 传输必填：mcp-server 启动时若缺少此项会拒绝启动（客户端以 Authorization: Bearer 携带）
-      - MCP_SERVER_AUTH_TOKEN=${MCP_SERVER_AUTH_TOKEN:-}
-      # 调用 WeKnora REST 的读超时（秒，默认 300）
-      - WEKNORA_CHAT_TIMEOUT=${WEKNORA_CHAT_TIMEOUT:-300}
-      # 是否校验 WeKnora 后端 TLS 证书（默认 true；自签证书可设 false）
-      - WEKNORA_VERIFY_SSL=${WEKNORA_VERIFY_SSL:-true}
-      # 允许上传的目录白名单（逗号分隔；留空禁用文件上传工具）
-      - MCP_ALLOWED_UPLOAD_DIRS=${MCP_ALLOWED_UPLOAD_DIRS:-}
-    depends_on:
-      app:
-        condition: service_healthy
-    networks:
-      - WeKnora-network
-    restart: unless-stopped
-    profiles:
       - full
 
 networks:
