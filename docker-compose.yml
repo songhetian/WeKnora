@@ -41,6 +41,9 @@ services:
       dockerfile: docker/Dockerfile.app
       args:
         - APK_MIRROR_ARG=${APK_MIRROR_ARG:-}
+        - GOPROXY_ARG=${GOPROXY_ARG:-https://goproxy.cn,direct}
+        - GOPRIVATE_ARG=${GOPRIVATE_ARG:-}
+        - GOSUMDB_ARG=${GOSUMDB_ARG:-off}
         - WITH_ANYDOC=${WITH_ANYDOC:-1}
         # Build metadata shown on the system-info page. start_all.sh injects
         # these from git and the VERSION file; with a plain `docker compose
